@@ -3,6 +3,7 @@ import {
   createInitialGameState,
   findKingSquare,
   getLegalMovesForSquare,
+  isGameCritical,
   makeMove,
   selectAIMove,
   type AIDifficulty,
@@ -215,6 +216,7 @@ export default function App() {
       ? findKingSquare(gameState.board, gameState.inCheckColor)
       : null;
     ctrl.setHighlights(selectedSquare, legalMoves, lastMove, checkSq);
+    ctrl.setCriticalState(isGameCritical(gameState));
   }, [gameState, selectedSquare, legalMoves, isAnimating]);
 
   // AI Turn Orchestration
@@ -280,6 +282,7 @@ export default function App() {
       if (sceneRef.current) {
         sceneRef.current.syncBoardState(fresh);
         sceneRef.current.setHighlights(null, [], null, null);
+        sceneRef.current.setCriticalState(false);
         sceneRef.current.setCameraPreset(preset);
       }
 

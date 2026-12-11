@@ -118,7 +118,7 @@ export function getWeaponDisplayName(weapon: WeaponType): string {
     case 'hammer':
       return 'War Hammer';
     case 'lightning':
-      return 'Lightning Spell';
+      return 'Lightning Summon';
   }
 }
 
@@ -1044,3 +1044,30 @@ export function selectAIMove(
   const chosen = bestMoves[Math.floor(Math.random() * bestMoves.length)] ?? legal[0];
   return { from: chosen.from, to: chosen.to, promotion: chosen.promotion };
 }
+
+export function isGameCritical(state: GameState): boolean {
+  if (state.status === 'check' || state.status === 'checkmate' || state.inCheckColor !== null) {
+    return true;
+  }
+
+  let whiteMat = 0;
+  let blackMat = 0;
+  let nonKingCount = 0;
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = state.board[r][c];
+      if (!p || p.type === 'k') continue;
+      nonKingCount++;
+      const val = PIECE_VALUES[p.type];
+      if (p.color === 'w') whiteMat += val;
+      else blackMat += val;
+    }
+  }
+
+  const diff = Math.abs(whiteMat - blackMat);
+  if (diff >= 600) return true;
+  if (nonKingCount <= 6 && diff >= 300) return true;
+  return false;
+}
+

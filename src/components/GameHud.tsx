@@ -3,6 +3,7 @@ import {
   getPieceDisplayName,
   getPieceWeapon,
   getWeaponDisplayName,
+  isGameCritical,
   squareToAlgebraic,
   type GameState,
   type Piece,
@@ -71,13 +72,18 @@ export function GameHud({
   }
 
   const turnLabel = gameState.turn === 'w' ? 'White to Move' : 'Black to Move';
+  const critical = isGameCritical(gameState);
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 md:p-5">
       {/* Top Perimeter Row */}
       <div className="flex items-start justify-between gap-4">
         {/* Top-Left Compact Match Readout */}
-        <div className="bg-[#13171d]/90 border border-[#a8987e]/25 rounded-md px-4 py-2.5 pointer-events-auto shadow-lg max-w-xs sm:max-w-md">
+        <div
+          className={`bg-[#13171d]/90 border rounded-md px-4 py-2.5 pointer-events-auto shadow-lg max-w-xs sm:max-w-md transition-colors ${
+            critical ? 'border-[#e54842]/75' : 'border-[#a8987e]/25'
+          }`}
+        >
           <div className="flex items-center gap-3">
             <span
               className={`w-3 h-3 rounded-sm border shrink-0 ${

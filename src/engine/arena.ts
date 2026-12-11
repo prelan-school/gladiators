@@ -22,13 +22,53 @@ export interface TileVisual {
   baseY: number;
 }
 
+export interface BrazierFlameRig {
+  x: number;
+  z: number;
+  phase: number;
+  outerPivot: THREE.Group;
+  midPivot: THREE.Group;
+  coreMesh: THREE.Mesh;
+  haloMesh: THREE.Mesh;
+  emberMesh: THREE.Mesh;
+}
+
+export interface EmberSparkParticle {
+  brazierIdx: number;
+  age: number;
+  life: number;
+  angle: number;
+  radialSpeed: number;
+  riseSpeed: number;
+  swayPhase: number;
+  size: number;
+}
+
+export interface MistPlaneRig {
+  mesh: THREE.Mesh;
+  baseAngle: number;
+  speed: number;
+  radius: number;
+  baseY: number;
+  bobPhase: number;
+  isGroundFog: boolean;
+}
+
 export interface ArenaBuildResult {
   arenaGroup: THREE.Group;
   tiles: TileVisual[][];
   tileHitMeshes: THREE.Mesh[];
-  mistPlanes: { mesh: THREE.Mesh; baseAngle: number; speed: number; radius: number; bobPhase: number }[];
-  brazierEmbers: THREE.Mesh[];
+  mistPlanes: MistPlaneRig[];
+  braziers: BrazierFlameRig[];
   brazierLights: THREE.PointLight[];
+  emberMat: THREE.MeshStandardMaterial;
+  flameOuterMat: THREE.MeshBasicMaterial;
+  flameMidMat: THREE.MeshBasicMaterial;
+  flameCoreMat: THREE.MeshBasicMaterial;
+  haloMat: THREE.MeshBasicMaterial;
+  sparkInstanced: THREE.InstancedMesh;
+  sparkMat: THREE.MeshBasicMaterial;
+  sparkParticles: EmberSparkParticle[];
   dispose: () => void;
 }
 
@@ -437,25 +477,76 @@ export function buildGladiatorArena(
     arenaGroup.add(gateGroup);
   }
 
-  // 8 Wrought-Iron Arena Braziers around the fighting pit perimeter
-  const brazierEmbers: THREE.Mesh[] = [];
+  // 8 Wrought-Iron Arena Braziers with Multi-Layered Animated Fire, Halos, & Rising Embers
+  const braziers: BrazierFlameRig[] = [];
   const brazierLights: THREE.PointLight[] = [];
-  const brazierStandGeo = new THREE.CylinderGeometry(0.2, 0.38, 1.45, 8);
-  const brazierBowlGeo = new THREE.CylinderGeometry(0.58, 0.25, 0.48, 8);
-  const emberGeo = new THREE.DodecahedronGeometry(0.32, 0);
+
+  const brazierStandGeo = new THREE.CylinderGeometry(0.22, 0.42, 1.48, 8);
+  const brazierBowlGeo = new THREE.CylinderGeometry(0.64, 0.28, 0.5, 8);
+  const emberGeo = new THREE.DodecahedronGeometry(0.36, 0);
   const emberMat = new THREE.MeshStandardMaterial({
-    color: 0xff8c2b,
-    emissive: 0xff540a,
-    emissiveIntensity: 3.2,
+    color: 0xff7b22,
+    emissive: 0xff4808,
+    emissiveIntensity: 3.6,
     roughness: 0.4,
   });
-  const flameGeo = new THREE.ConeGeometry(0.24, 0.65, 6);
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: 0xffaa44,
+
+  const flameOuterGeo = new THREE.PlaneGeometry(0.96, 1.65);
+  flameOuterGeo.translate(0, 0.78, 0);
+  const flameMidGeo = new THREE.PlaneGeometry(0.66, 1.24);
+  flameMidGeo.translate(0, 0.58, 0);
+  const flameCoreGeo = new THREE.ConeGeometry(0.18, 0.72, 7);
+  flameCoreGeo.translate(0, 0.36, 0);
+  const haloGeo = new THREE.PlaneGeometry(3.4, 3.4);
+
+  const flameOuterMat = new THREE.MeshBasicMaterial({
+    map: textures.flameWispTexture,
+    color: 0xff5a12,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.92,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
-  disposables.push(brazierStandGeo, brazierBowlGeo, emberGeo, emberMat, flameGeo, flameMat);
+  const flameMidMat = new THREE.MeshBasicMaterial({
+    map: textures.flameWispTexture,
+    color: 0xffab2e,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const flameCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xffe494,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const haloMat = new THREE.MeshBasicMaterial({
+    map: textures.torchHaloTexture,
+    color: 0xff7824,
+    transparent: true,
+    opacity: 0.58,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  disposables.push(
+    brazierStandGeo,
+    brazierBowlGeo,
+    emberGeo,
+    emberMat,
+    flameOuterGeo,
+    flameMidGeo,
+    flameCoreGeo,
+    haloGeo,
+    flameOuterMat,
+    flameMidMat,
+    flameCoreMat,
+    haloMat
+  );
 
   for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2 + Math.PI / 8;
@@ -467,65 +558,155 @@ export function buildGladiatorArena(
     bGroup.position.set(bx, 0, bz);
 
     const stand = new THREE.Mesh(brazierStandGeo, darkIronMat);
-    stand.position.y = 0.72;
+    stand.position.y = 0.74;
     stand.castShadow = true;
     bGroup.add(stand);
 
     const bowl = new THREE.Mesh(brazierBowlGeo, darkIronMat);
-    bowl.position.y = 1.55;
+    bowl.position.y = 1.58;
     bowl.castShadow = true;
     bGroup.add(bowl);
 
-    const ember = new THREE.Mesh(emberGeo, emberMat);
-    ember.position.y = 1.72;
-    bGroup.add(ember);
-    brazierEmbers.push(ember);
+    const emberMesh = new THREE.Mesh(emberGeo, emberMat);
+    emberMesh.position.y = 1.76;
+    bGroup.add(emberMesh);
 
-    const flame = new THREE.Mesh(flameGeo, flameMat);
-    flame.position.y = 2.02;
-    bGroup.add(flame);
+    const outerPivot = new THREE.Group();
+    outerPivot.position.y = 1.74;
+    for (let p = 0; p < 3; p++) {
+      const plane = new THREE.Mesh(flameOuterGeo, flameOuterMat);
+      plane.rotation.y = (p * Math.PI) / 3;
+      outerPivot.add(plane);
+    }
+    bGroup.add(outerPivot);
 
-    // Cap active unshadowed point lights to 4 for crisp performance
-    if (i % 2 === 0 && !isSoftwareGl) {
-      const pLight = new THREE.PointLight(0xff7e33, 8.0, 16, 1.7);
-      pLight.position.set(bx, 2.35, bz);
+    const midPivot = new THREE.Group();
+    midPivot.position.y = 1.76;
+    for (let p = 0; p < 2; p++) {
+      const plane = new THREE.Mesh(flameMidGeo, flameMidMat);
+      plane.rotation.y = (p * Math.PI) / 2 + Math.PI / 4;
+      midPivot.add(plane);
+    }
+    bGroup.add(midPivot);
+
+    const coreMesh = new THREE.Mesh(flameCoreGeo, flameCoreMat);
+    coreMesh.position.y = 1.78;
+    bGroup.add(coreMesh);
+
+    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    haloMesh.position.y = 2.45;
+    bGroup.add(haloMesh);
+
+    if (i % 2 === 0) {
+      const pLight = new THREE.PointLight(0xff7a28, isSoftwareGl ? 10.0 : 11.5, 22, 1.5);
+      pLight.position.set(bx, 2.55, bz);
       arenaGroup.add(pLight);
       brazierLights.push(pLight);
     }
 
     arenaGroup.add(bGroup);
+    braziers.push({
+      x: bx,
+      z: bz,
+      phase: i * 1.37,
+      outerPivot,
+      midPivot,
+      coreMesh,
+      haloMesh,
+      emberMesh,
+    });
   }
 
-  // Playdead's INSIDE-style Drifting Atmospheric Mist Planes
-  const mistPlanes: { mesh: THREE.Mesh; baseAngle: number; speed: number; radius: number; bobPhase: number }[] = [];
-  const mistGeo = new THREE.PlaneGeometry(16, 8);
+  // Rising Fire Embers / Sparks swirling upward from all 8 braziers
+  const sparkCount = 96;
+  const sparkGeo = new THREE.OctahedronGeometry(0.06, 0);
+  const sparkMat = new THREE.MeshBasicMaterial({
+    color: 0xff9b38,
+    transparent: true,
+    opacity: 0.94,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const sparkInstanced = new THREE.InstancedMesh(sparkGeo, sparkMat, sparkCount);
+  sparkInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  sparkInstanced.frustumCulled = false;
+  arenaGroup.add(sparkInstanced);
+  disposables.push(sparkGeo, sparkMat);
+
+  const sparkParticles: EmberSparkParticle[] = [];
+  for (let i = 0; i < sparkCount; i++) {
+    const life = 1.2 + ((i * 37) % 100) / 100 * 1.4;
+    sparkParticles.push({
+      brazierIdx: i % 8,
+      age: ((i * 19) % 100) / 100 * life,
+      life,
+      angle: ((i * 53) % 360) * (Math.PI / 180),
+      radialSpeed: 0.14 + ((i * 29) % 100) / 100 * 0.25,
+      riseSpeed: 1.45 + ((i * 41) % 100) / 100 * 1.35,
+      swayPhase: i * 0.9,
+      size: 0.6 + ((i * 17) % 100) / 100 * 0.85,
+    });
+  }
+
+  // Two-Layer Playdead's INSIDE Atmospheric Mist
+  const mistPlanes: MistPlaneRig[] = [];
+  const mistBillboardGeo = new THREE.PlaneGeometry(18, 9.5);
+  const groundFogGeo = new THREE.PlaneGeometry(11.5, 7.5);
   const mistMat = new THREE.MeshBasicMaterial({
     map: textures.mistTexture,
+    color: 0xa6b8cc,
     transparent: true,
-    opacity: 0.38,
+    opacity: 0.48,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  disposables.push(mistGeo, mistMat);
+  const groundFogMat = new THREE.MeshBasicMaterial({
+    map: textures.mistTexture,
+    color: 0x8ea0b5,
+    transparent: true,
+    opacity: 0.4,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  disposables.push(mistBillboardGeo, groundFogGeo, mistMat, groundFogMat);
 
-  const mistCount = 18;
-  for (let i = 0; i < mistCount; i++) {
-    const angle = (i / mistCount) * Math.PI * 2;
-    const radius = 12.2 + (i % 3) * 3.8;
-    const mesh = new THREE.Mesh(mistGeo, mistMat);
-    mesh.position.set(
-      Math.cos(angle) * radius,
-      2.2 + (i % 4) * 1.5,
-      Math.sin(angle) * radius
-    );
-    mesh.lookAt(0, mesh.position.y, 0);
+  const groundFogCount = 16;
+  for (let i = 0; i < groundFogCount; i++) {
+    const angle = (i / groundFogCount) * Math.PI * 2;
+    const radius = 10.6 + (i % 3) * 1.5;
+    const baseY = 0.45 + (i % 2) * 0.35;
+    const mesh = new THREE.Mesh(groundFogGeo, groundFogMat);
+    mesh.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+    mesh.rotation.x = -Math.PI / 2.35;
+    mesh.rotation.z = angle;
     arenaGroup.add(mesh);
     mistPlanes.push({
       mesh,
       baseAngle: angle,
-      speed: (i % 2 === 0 ? 1 : -1) * (0.018 + (i % 3) * 0.008),
+      speed: (i % 2 === 0 ? 1 : -1) * (0.024 + (i % 3) * 0.008),
       radius,
+      baseY,
+      bobPhase: i * 0.85,
+      isGroundFog: true,
+    });
+  }
+
+  const bankCount = 24;
+  for (let i = 0; i < bankCount; i++) {
+    const angle = (i / bankCount) * Math.PI * 2;
+    const radius = 13.6 + (i % 3) * 3.6;
+    const baseY = 2.4 + (i % 4) * 1.25;
+    const mesh = new THREE.Mesh(mistBillboardGeo, mistMat);
+    mesh.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+    arenaGroup.add(mesh);
+    mistPlanes.push({
+      mesh,
+      baseAngle: angle,
+      speed: (i % 2 === 0 ? 1 : -1) * (0.015 + (i % 3) * 0.007),
+      radius,
+      baseY,
       bobPhase: i * 1.1,
+      isGroundFog: false,
     });
   }
 
@@ -534,8 +715,16 @@ export function buildGladiatorArena(
     tiles,
     tileHitMeshes,
     mistPlanes,
-    brazierEmbers,
+    braziers,
     brazierLights,
+    emberMat,
+    flameOuterMat,
+    flameMidMat,
+    flameCoreMat,
+    haloMat,
+    sparkInstanced,
+    sparkMat,
+    sparkParticles,
     dispose: () => {
       for (const d of disposables) d.dispose();
     },

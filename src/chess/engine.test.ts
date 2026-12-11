@@ -6,6 +6,7 @@ import {
   getAllLegalMoves,
   getLegalMovesForSquare,
   getPieceWeapon,
+  isGameCritical,
   makeMove,
   selectAIMove,
 } from './engine';
@@ -106,3 +107,31 @@ test('AI selects a valid legal move', () => {
   const res = makeMove(state, aiMove.from, aiMove.to, aiMove.promotion);
   assert.ok(res);
 });
+
+test('isGameCritical detects check, checkmate, and decisive material loss', () => {
+  const start = createInitialGameState();
+  assert.equal(isGameCritical(start), false);
+
+  let state = createInitialGameState();
+  for (const [f, t] of [
+    ['f2', 'f3'],
+    ['e7', 'e5'],
+    ['g2', 'g4'],
+    ['d8', 'h4'],
+  ]) {
+    state = makeMove(state, algebraicToSquare(f), algebraicToSquare(t))!.nextState;
+  }
+  assert.equal(isGameCritical(state), true);
+
+  let checkState = createInitialGameState();
+  for (const [f, t] of [
+    ['e2', 'e4'],
+    ['f7', 'f6'],
+    ['d1', 'h5'],
+  ]) {
+    checkState = makeMove(checkState, algebraicToSquare(f), algebraicToSquare(t))!.nextState;
+  }
+  assert.equal(checkState.status, 'check');
+  assert.equal(isGameCritical(checkState), true);
+});
+

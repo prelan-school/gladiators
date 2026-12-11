@@ -55,6 +55,22 @@ const _vecA = new THREE.Vector3();
 const _vecB = new THREE.Vector3();
 const _camGoalPos = new THREE.Vector3();
 const _camGoalTarget = new THREE.Vector3();
+const _sparkDummy = new THREE.Object3D();
+
+const _colOuterNorm = new THREE.Color(0xff5a12);
+const _colOuterCrit = new THREE.Color(0xd90000);
+const _colMidNorm = new THREE.Color(0xffad2e);
+const _colMidCrit = new THREE.Color(0xff0804);
+const _colCoreNorm = new THREE.Color(0xffe89c);
+const _colCoreCrit = new THREE.Color(0xff1a08);
+const _colHaloNorm = new THREE.Color(0xff7a24);
+const _colHaloCrit = new THREE.Color(0xff0000);
+const _colEmberNorm = new THREE.Color(0xff4808);
+const _colEmberCrit = new THREE.Color(0xc40000);
+const _colSparkNorm = new THREE.Color(0xffa33b);
+const _colSparkCrit = new THREE.Color(0xff140a);
+const _colLightNorm = new THREE.Color(0xff8028);
+const _colLightCrit = new THREE.Color(0xff0804);
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -104,6 +120,8 @@ export class ArenaSceneController {
   private trauma = 0;
   private hitstopTimer = 0;
   private titleAngle = 0.2;
+  private isCritical = false;
+  private criticalBlend = 0;
 
   private frameId = 0;
   private lastTime = 0;
@@ -143,9 +161,9 @@ export class ArenaSceneController {
 
     this.scene = new THREE.Scene();
     // Playdead's INSIDE atmospheric slate-ash fog matching background seamlessly
-    const fogColor = 0x141920;
+    const fogColor = 0x12171e;
     this.scene.background = new THREE.Color(fogColor);
-    this.scene.fog = new THREE.FogExp2(fogColor, 0.033);
+    this.scene.fog = new THREE.FogExp2(fogColor, 0.044);
 
     // Mandatory studio environment map for crisp metallic reflections
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -319,6 +337,10 @@ export class ArenaSceneController {
     }
   }
 
+  public setCriticalState(critical: boolean): void {
+    this.isCritical = critical;
+  }
+
   public setCameraPreset(preset: CameraPreset): void {
     this.cameraTargetPreset = preset;
     this.cameraTransitioning = true;
@@ -417,11 +439,12 @@ export class ArenaSceneController {
   private resetRigPose(rig: WarriorRig): void {
     rig.bodyPivot.position.set(0, 0, 0);
     rig.bodyPivot.rotation.set(0, 0, 0);
+    rig.headGroup.rotation.set(0, 0, 0);
     rig.leftLeg.rotation.set(0, 0, 0);
     rig.rightLeg.rotation.set(0, 0, 0);
     rig.leftArm.rotation.set(0, 0, 0);
     rig.rightArm.rotation.set(0, 0, 0);
-    rig.weaponPivot.rotation.set(Math.PI / 3.2, 0, 0);
+    rig.weaponPivot.rotation.set(rig.weaponType === 'lightning' ? 0 : Math.PI / 3.4, 0, 0);
     rig.capePivot.rotation.set(0, 0, 0);
   }
 
@@ -462,7 +485,7 @@ export class ArenaSceneController {
     }
 
     const totalDist = fromPos.distanceTo(toPos);
-    const stopOffset = Math.min(1.15, totalDist * 0.42);
+    const stopOffset = Math.min(1.36, totalDist * 0.48);
     const dir = _vecA.subVectors(toPos, fromPos).normalize();
     const captureStopPos = victim
       ? toPos.clone().addScaledVector(dir, -stopOffset)
@@ -500,8 +523,8 @@ export class ArenaSceneController {
     const { attacker, victim } = seq;
 
     if (seq.phase === 'walk') {
-      const walkSpeed = 5.8;
-      const duration = Math.max(0.24, seq.walkDist / walkSpeed);
+      const walkSpeed = 4.65;
+      const duration = Math.max(0.28, seq.walkDist / walkSpeed);
       const t = Math.min(1, seq.phaseTime / duration);
       const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
@@ -512,24 +535,24 @@ export class ArenaSceneController {
         seq.toPos.x - seq.fromPos.x,
         seq.toPos.z - seq.fromPos.z
       );
-      attacker.root.rotation.y = this.lerpAngle(attacker.root.rotation.y, targetYaw, Math.min(1, dt * 14));
+      attacker.root.rotation.y = this.lerpAngle(attacker.root.rotation.y, targetYaw, Math.min(1, dt * 12));
 
       // Gait synced to distance traveled (never skates)
       const distMoved = eased * seq.walkDist;
-      const stridePhase = distMoved * 4.2;
+      const stridePhase = distMoved * 4.0;
       const swing = Math.sin(stridePhase) * 0.55;
       attacker.leftLeg.rotation.x = swing;
       attacker.rightLeg.rotation.x = -swing;
-      attacker.leftArm.rotation.x = -swing * 0.55;
-      attacker.rightArm.rotation.x = swing * 0.45;
+      attacker.leftArm.rotation.x = -swing * 0.52;
+      attacker.rightArm.rotation.x = swing * 0.42;
       attacker.bodyPivot.position.y = Math.abs(Math.sin(stridePhase)) * 0.085;
-      attacker.bodyPivot.rotation.x = 0.08; // Slight forward lean
+      attacker.bodyPivot.rotation.x = 0.08;
       attacker.capePivot.rotation.x = 0.25 + Math.abs(Math.sin(stridePhase)) * 0.14;
 
       // Castling rook walks in tandem
       if (seq.rookRig && seq.rookFromPos && seq.rookToPos) {
         seq.rookRig.root.position.lerpVectors(seq.rookFromPos, seq.rookToPos, eased);
-        const rPhase = distMoved * 4.2;
+        const rPhase = distMoved * 4.0;
         seq.rookRig.leftLeg.rotation.x = Math.sin(rPhase) * 0.45;
         seq.rookRig.rightLeg.rotation.x = -Math.sin(rPhase) * 0.45;
         seq.rookRig.bodyPivot.position.y = Math.abs(Math.sin(rPhase)) * 0.06;
@@ -548,38 +571,62 @@ export class ArenaSceneController {
         if (victim) {
           seq.phase = 'windup';
           seq.phaseTime = 0;
+          arenaAudio.playWindup(attacker.weaponType);
+          if (attacker.weaponType === 'lightning') {
+            this.vfx.startLightningCharge(seq.toPos);
+          }
         } else {
-          // Non-capture complete
           const finish = seq.onDone;
           this.activeSequence = null;
           finish();
         }
       }
     } else if (seq.phase === 'windup') {
-      const windupDur = attacker.weaponType === 'sword' ? 0.18 : 0.24;
+      // Slow, deliberate, weighty anticipation so every weapon raise / skyward summon reads clearly
+      const windupDur =
+        attacker.weaponType === 'sword' ? 0.68 : attacker.weaponType === 'hammer' ? 0.86 : 0.82;
       const t = Math.min(1, seq.phaseTime / windupDur);
+      const coil = 1 - Math.pow(1 - Math.min(1, t / 0.88), 2.2);
 
       const faceYaw = Math.atan2(
         seq.toPos.x - attacker.root.position.x,
         seq.toPos.z - attacker.root.position.z
       );
-      attacker.root.rotation.y = faceYaw;
+      attacker.root.rotation.y = this.lerpAngle(attacker.root.rotation.y, faceYaw, Math.min(1, dt * 16));
 
       if (attacker.weaponType === 'sword') {
-        attacker.rightArm.rotation.x = -t * 1.9;
-        attacker.rightArm.rotation.z = -t * 0.65;
-        attacker.bodyPivot.rotation.y = -t * 0.45;
-        attacker.bodyPivot.position.y = -t * 0.05;
+        attacker.rightArm.rotation.x = -2.25 * coil;
+        attacker.rightArm.rotation.z = -0.78 * coil;
+        attacker.weaponPivot.rotation.x = THREE.MathUtils.lerp(Math.PI / 3.4, -0.35, coil);
+        attacker.leftArm.rotation.x = -0.82 * coil;
+        attacker.leftArm.rotation.y = 0.45 * coil;
+        attacker.bodyPivot.rotation.y = -0.72 * coil;
+        attacker.bodyPivot.rotation.x = -0.18 * coil;
+        attacker.bodyPivot.position.y = -0.06 * coil;
       } else if (attacker.weaponType === 'hammer') {
-        attacker.rightArm.rotation.x = -t * 2.4;
-        attacker.leftArm.rotation.x = -t * 1.1;
-        attacker.bodyPivot.rotation.x = -t * 0.22;
-        attacker.bodyPivot.position.y = t * 0.2;
+        attacker.rightArm.rotation.x = -2.78 * coil;
+        attacker.rightArm.rotation.z = -0.18 * coil;
+        attacker.leftArm.rotation.x = -1.65 * coil;
+        attacker.leftArm.rotation.z = 0.22 * coil;
+        attacker.weaponPivot.rotation.x = THREE.MathUtils.lerp(Math.PI / 3.4, 0.25, coil);
+        attacker.bodyPivot.rotation.x = -0.36 * coil;
+        attacker.bodyPivot.position.y = Math.sin(t * Math.PI) * 0.14;
       } else {
-        // Lightning spell raise
-        attacker.rightArm.rotation.x = -t * 2.25;
-        attacker.leftArm.rotation.x = -t * 0.9;
-        attacker.bodyPivot.position.y = t * 0.12;
+        // Unarmed caster raises both empty hands skyward to summon lightning
+        attacker.rightArm.rotation.x = -2.45 * coil;
+        attacker.rightArm.rotation.z = -0.45 * coil;
+        attacker.leftArm.rotation.x = -2.45 * coil;
+        attacker.leftArm.rotation.z = 0.45 * coil;
+        attacker.headGroup.rotation.x = -0.34 * coil;
+        attacker.bodyPivot.rotation.x = -0.22 * coil;
+        attacker.bodyPivot.position.y = 0.1 * coil;
+      }
+
+      // Victim visibly tenses / braces right before impact
+      if (victim && t > 0.5) {
+        const brace = (t - 0.5) * 2;
+        victim.bodyPivot.position.y = -0.04 * brace;
+        victim.leftArm.rotation.x = -0.75 * brace;
       }
 
       if (t >= 1) {
@@ -588,41 +635,61 @@ export class ArenaSceneController {
         seq.strikeTriggered = false;
       }
     } else if (seq.phase === 'strike') {
-      const strikeDur = 0.26;
+      const strikeDur =
+        attacker.weaponType === 'sword' ? 0.54 : attacker.weaponType === 'hammer' ? 0.62 : 0.58;
       const t = Math.min(1, seq.phaseTime / strikeDur);
+      const hitT = attacker.weaponType === 'lightning' ? 0.28 : 0.46;
+      const swingT = Math.min(1, t / hitT);
 
       if (attacker.weaponType === 'sword') {
-        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(-1.9, 0.95, t);
-        attacker.rightArm.rotation.z = THREE.MathUtils.lerp(-0.65, 0.45, t);
-        attacker.bodyPivot.rotation.y = THREE.MathUtils.lerp(-0.45, 0.55, t);
+        const cleave = Math.pow(swingT, 1.85);
+        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(-2.25, 1.08, cleave);
+        attacker.rightArm.rotation.z = THREE.MathUtils.lerp(-0.78, 0.58, cleave);
+        attacker.weaponPivot.rotation.x = THREE.MathUtils.lerp(-0.35, Math.PI / 2.2, cleave);
+        attacker.leftArm.rotation.x = THREE.MathUtils.lerp(-0.82, 0.3, cleave);
+        attacker.leftArm.rotation.y = THREE.MathUtils.lerp(0.45, -0.15, cleave);
+        attacker.bodyPivot.rotation.y = THREE.MathUtils.lerp(-0.72, 0.72, cleave);
+        attacker.bodyPivot.rotation.x = THREE.MathUtils.lerp(-0.18, 0.28, cleave);
+        attacker.bodyPivot.position.y = THREE.MathUtils.lerp(-0.06, -0.1, cleave);
       } else if (attacker.weaponType === 'hammer') {
-        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(-2.4, 1.15, t);
-        attacker.bodyPivot.rotation.x = THREE.MathUtils.lerp(-0.22, 0.35, t);
-        attacker.bodyPivot.position.y = THREE.MathUtils.lerp(0.2, 0, t);
+        const slam = Math.pow(swingT, 2.35);
+        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(-2.78, 1.32, slam);
+        attacker.rightArm.rotation.z = THREE.MathUtils.lerp(-0.18, 0.05, slam);
+        attacker.leftArm.rotation.x = THREE.MathUtils.lerp(-1.65, 0.75, slam);
+        attacker.weaponPivot.rotation.x = THREE.MathUtils.lerp(0.25, Math.PI / 1.9, slam);
+        attacker.bodyPivot.rotation.x = THREE.MathUtils.lerp(-0.36, 0.48, slam);
+        attacker.bodyPivot.position.y = THREE.MathUtils.lerp(0.12, -0.12, slam);
       } else {
-        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(-2.25, -0.5, t);
-        attacker.bodyPivot.position.y = THREE.MathUtils.lerp(0.12, 0, t);
+        const castSnap = Math.min(1, t / 0.34);
+        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(-2.45, -0.78, castSnap);
+        attacker.leftArm.rotation.x = THREE.MathUtils.lerp(-2.45, -0.78, castSnap);
+        attacker.rightArm.rotation.z = THREE.MathUtils.lerp(-0.45, -0.22, castSnap);
+        attacker.leftArm.rotation.z = THREE.MathUtils.lerp(0.45, 0.22, castSnap);
+        attacker.headGroup.rotation.x = THREE.MathUtils.lerp(-0.34, 0.08, castSnap);
+        attacker.bodyPivot.rotation.x = THREE.MathUtils.lerp(-0.22, 0.16, castSnap);
+        attacker.bodyPivot.position.y = THREE.MathUtils.lerp(0.1, 0, castSnap);
       }
 
-      if (!seq.strikeTriggered && t >= 0.35) {
+      if (!seq.strikeTriggered && t >= hitT) {
         seq.strikeTriggered = true;
-        const victimHex = victim?.color === 'w' ? 0xdad0be : 0x3b424c;
+        const victimPrimaryHex = victim?.color === 'w' ? 0xe7dfd0 : 0x38414e;
+        const victimTrimHex = victim?.color === 'w' ? 0xdaa83c : 0xb2bfd1;
 
         if (attacker.weaponType === 'sword') {
           arenaAudio.playSwordStrike();
-          this.vfx.triggerSwordStrike(seq.toPos, attacker.root.rotation.y, victimHex);
-          this.trauma = Math.min(1, this.trauma + 0.38);
-          this.hitstopTimer = 0.045;
+          this.vfx.triggerSwordStrike(seq.toPos, attacker.root.rotation.y, victimPrimaryHex, victimTrimHex);
+          this.trauma = Math.min(1, this.trauma + 0.48);
+          this.hitstopTimer = 0.085;
         } else if (attacker.weaponType === 'hammer') {
           arenaAudio.playHammerSmash();
-          this.vfx.triggerHammerSmash(seq.toPos, victimHex);
-          this.trauma = Math.min(1, this.trauma + 0.65);
-          this.hitstopTimer = 0.065;
+          this.vfx.triggerHammerSmash(seq.toPos, victimPrimaryHex, victimTrimHex);
+          this.trauma = Math.min(1, this.trauma + 0.78);
+          this.hitstopTimer = 0.12;
         } else {
           arenaAudio.playLightningSpell();
-          this.vfx.triggerLightningSpell(seq.toPos, victimHex);
-          this.trauma = Math.min(1, this.trauma + 0.55);
-          this.hitstopTimer = 0.06;
+          this.vfx.triggerLightningSpell(seq.toPos, victimPrimaryHex, victimTrimHex);
+          this.trauma = Math.min(1, this.trauma + 0.62);
+          this.hitstopTimer = 0.095;
         }
 
         if (victim) {
@@ -634,7 +701,7 @@ export class ArenaSceneController {
           this.dyingPieces.push({
             rig: victim,
             elapsed: 0,
-            duration: 0.38,
+            duration: 0.16,
             dir: knockDir.clone(),
             weaponType: attacker.weaponType,
           });
@@ -647,13 +714,13 @@ export class ArenaSceneController {
         seq.phaseTime = 0;
       }
     } else if (seq.phase === 'advance') {
-      const advDur = 0.24;
+      const advDur = 0.38;
       const t = Math.min(1, seq.phaseTime / advDur);
       attacker.root.position.lerpVectors(seq.captureStopPos, seq.toPos, t);
       const stride = t * Math.PI * 2;
-      attacker.leftLeg.rotation.x = Math.sin(stride) * 0.4;
-      attacker.rightLeg.rotation.x = -Math.sin(stride) * 0.4;
-      attacker.bodyPivot.position.y = Math.abs(Math.sin(stride)) * 0.05;
+      attacker.leftLeg.rotation.x = Math.sin(stride) * 0.42;
+      attacker.rightLeg.rotation.x = -Math.sin(stride) * 0.42;
+      attacker.bodyPivot.position.y = Math.abs(Math.sin(stride)) * 0.055;
 
       if (t >= 1) {
         this.resetRigPose(attacker);
@@ -671,17 +738,16 @@ export class ArenaSceneController {
       const t = Math.min(1, d.elapsed / d.duration);
 
       if (d.weaponType === 'lightning') {
-        // Vaporize & implode upward
-        d.rig.root.scale.setScalar(Math.max(0.01, 1 - t));
-        d.rig.root.rotation.y += dt * 16;
-        d.rig.root.position.y = TILE_TOP_Y + t * 0.45;
+        // Brief electrocution spasm before shattering into charred stone crumbles
+        d.rig.bodyPivot.position.x = (Math.random() - 0.5) * 0.09;
+        d.rig.bodyPivot.position.z = (Math.random() - 0.5) * 0.09;
+        d.rig.root.scale.set(1 + t * 0.08, Math.max(0.15, 1 - t * 0.65), 1 + t * 0.08);
       } else {
-        // Knockback topple & crumble
-        d.rig.root.position.addScaledVector(d.dir, dt * 2.8 * (1 - t));
-        d.rig.root.rotation.x = t * 1.45;
-        d.rig.root.rotation.z = t * 0.65;
-        const sc = Math.max(0.01, 1 - Math.pow(t, 2));
-        d.rig.root.scale.setScalar(sc);
+        // Sharp recoil knockback before breaking apart into physical floor crumbles
+        d.rig.root.position.addScaledVector(d.dir, dt * 2.2 * (1 - t));
+        d.rig.root.rotation.x = t * 0.68;
+        d.rig.root.rotation.z = t * 0.25;
+        d.rig.root.scale.set(1 + t * 0.1, Math.max(0.2, 1 - t * 0.65), 1 + t * 0.1);
       }
 
       if (t >= 1) {
@@ -708,17 +774,95 @@ export class ArenaSceneController {
       const maxDt = this.isSoftwareGl ? 0.14 : 0.05;
       const dt = Math.min(Math.max(rawDt, 0.001), maxDt);
 
-      // Update atmosphere (braziers & drifting INSIDE mist)
+      // Update atmosphere (Playdead INSIDE two-layer mist, lively brazier fire, rising embers, & critical red glow)
       const timeSec = now * 0.001;
+      const targetCrit = this.isCritical ? 1 : 0;
+      if (this.isSoftwareGl) {
+        this.criticalBlend = targetCrit;
+      } else {
+        this.criticalBlend += (targetCrit - this.criticalBlend) * Math.min(1, dt * 8.0);
+      }
+      const crit = this.criticalBlend;
+
+      this.arena.flameOuterMat.color.copy(_colOuterNorm).lerp(_colOuterCrit, crit);
+      this.arena.flameMidMat.color.copy(_colMidNorm).lerp(_colMidCrit, crit);
+      this.arena.flameCoreMat.color.copy(_colCoreNorm).lerp(_colCoreCrit, crit);
+      this.arena.haloMat.color.copy(_colHaloNorm).lerp(_colHaloCrit, crit);
+      this.arena.emberMat.emissive.copy(_colEmberNorm).lerp(_colEmberCrit, crit);
+      this.arena.emberMat.color.copy(_colOuterNorm).lerp(_colOuterCrit, crit);
+      this.arena.sparkMat.color.copy(_colSparkNorm).lerp(_colSparkCrit, crit);
+
+      const flickerSpeed = 1 + crit * 0.5;
+      for (let i = 0; i < this.arena.braziers.length; i++) {
+        const b = this.arena.braziers[i];
+        const t1 = timeSec * 8.2 * flickerSpeed + b.phase;
+        const t2 = timeSec * 13.7 * flickerSpeed + b.phase * 1.9;
+        const flicker = Math.sin(t1) * 0.55 + Math.sin(t2) * 0.45;
+
+        const heightScale = (1.02 + crit * 0.36) + flicker * 0.22;
+        const widthScale = 0.96 - flicker * 0.08 + crit * 0.14;
+        b.outerPivot.scale.set(widthScale, heightScale, widthScale);
+        b.outerPivot.rotation.z = Math.sin(t1 * 0.7) * (0.14 + crit * 0.1);
+        b.outerPivot.rotation.x = Math.cos(t2 * 0.55) * 0.1;
+        b.outerPivot.rotation.y += dt * (0.65 + crit * 0.6);
+
+        b.midPivot.scale.set(widthScale * 0.98, 0.98 + Math.cos(t2) * 0.22 + crit * 0.28, widthScale * 0.98);
+        b.midPivot.rotation.z = -Math.sin(t2 * 0.8) * 0.16;
+        b.midPivot.rotation.y -= dt * 0.9;
+
+        b.coreMesh.scale.set(1 + Math.sin(t2) * 0.12, 0.95 + Math.sin(t1 * 1.4) * 0.22 + crit * 0.25, 1 + Math.cos(t2) * 0.12);
+
+        const haloPulse = 0.95 + crit * 0.38 + flicker * 0.12;
+        b.haloMesh.scale.setScalar(haloPulse);
+        b.haloMesh.lookAt(this.camera.position);
+
+        b.emberMesh.scale.setScalar(0.95 + Math.sin(t1 * 0.5) * 0.08);
+      }
+
+      this.arena.haloMat.opacity = 0.5 + crit * 0.32 + Math.sin(timeSec * 9) * 0.05;
+      this.arena.emberMat.emissiveIntensity = 3.4 + crit * 2.2 + Math.sin(timeSec * 11) * 0.5;
+
+      for (let i = 0; i < this.arena.brazierLights.length; i++) {
+        const light = this.arena.brazierLights[i];
+        light.color.copy(_colLightNorm).lerp(_colLightCrit, crit);
+        light.intensity = (10.5 + crit * 6.5) + Math.sin(timeSec * 9.5 * flickerSpeed + i * 2.1) * 2.4;
+      }
+
+      const sparks = this.arena.sparkParticles;
+      for (let i = 0; i < sparks.length; i++) {
+        const sp = sparks[i];
+        sp.age += dt * (1 + crit * 0.45);
+        if (sp.age >= sp.life) {
+          sp.age = sp.age % sp.life;
+        }
+        const progress = sp.age / sp.life;
+        const brazier = this.arena.braziers[sp.brazierIdx];
+        const swirl = sp.angle + timeSec * 1.4 + progress * 2.4;
+        const radial = 0.12 + progress * sp.radialSpeed * (1.2 + crit * 0.6);
+        _sparkDummy.position.set(
+          brazier.x + Math.cos(swirl) * radial,
+          1.85 + progress * sp.riseSpeed * 1.95,
+          brazier.z + Math.sin(swirl) * radial
+        );
+        const fadeScale = Math.sin(progress * Math.PI) * sp.size * (1 + crit * 0.35);
+        _sparkDummy.scale.setScalar(Math.max(0.01, fadeScale));
+        _sparkDummy.rotation.set(timeSec * 3 + sp.swayPhase, timeSec * 2, 0);
+        _sparkDummy.updateMatrix();
+        this.arena.sparkInstanced.setMatrixAt(i, _sparkDummy.matrix);
+      }
+      this.arena.sparkInstanced.instanceMatrix.needsUpdate = true;
+
       for (const mist of this.arena.mistPlanes) {
         const a = mist.baseAngle + timeSec * mist.speed;
         mist.mesh.position.x = Math.cos(a) * mist.radius;
         mist.mesh.position.z = Math.sin(a) * mist.radius;
-        mist.mesh.position.y = 2.5 + Math.sin(timeSec * 0.4 + mist.bobPhase) * 0.5;
-        mist.mesh.lookAt(0, mist.mesh.position.y, 0);
-      }
-      for (let i = 0; i < this.arena.brazierLights.length; i++) {
-        this.arena.brazierLights[i].intensity = 6.2 + Math.sin(timeSec * 7.5 + i * 2.1) * 1.1;
+        if (mist.isGroundFog) {
+          mist.mesh.position.y = mist.baseY + Math.sin(timeSec * 0.55 + mist.bobPhase) * 0.14;
+          mist.mesh.rotation.z = a + timeSec * 0.04;
+        } else {
+          mist.mesh.position.y = mist.baseY + Math.sin(timeSec * 0.4 + mist.bobPhase) * 0.45;
+          mist.mesh.lookAt(this.camera.position.x, mist.mesh.position.y, this.camera.position.z);
+        }
       }
 
       // Hitstop freezes simulation kinematics while VFX/shake keep ticking

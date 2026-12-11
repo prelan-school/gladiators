@@ -11,6 +11,8 @@ export interface TileTextureSet {
   wallBump: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   mistTexture: THREE.CanvasTexture;
+  flameWispTexture: THREE.CanvasTexture;
+  torchHaloTexture: THREE.CanvasTexture;
 }
 
 function makeSeededRandom(seed: number): () => number {
@@ -277,19 +279,67 @@ function createMistCanvas(): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!;
   const rand = makeSeededRandom(9012);
 
-  for (let i = 0; i < 18; i++) {
-    const x = size * 0.25 + rand() * size * 0.5;
-    const y = size * 0.25 + rand() * size * 0.5;
-    const r = size * (0.2 + rand() * 0.25);
+  for (let i = 0; i < 24; i++) {
+    const x = size * 0.22 + rand() * size * 0.56;
+    const y = size * 0.24 + rand() * size * 0.52;
+    const r = size * (0.18 + rand() * 0.24);
     const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-    grad.addColorStop(0, 'rgba(180, 194, 210, 0.14)');
-    grad.addColorStop(0.6, 'rgba(140, 156, 174, 0.05)');
-    grad.addColorStop(1, 'rgba(120, 134, 152, 0)');
+    grad.addColorStop(0, 'rgba(182, 198, 216, 0.28)');
+    grad.addColorStop(0.5, 'rgba(145, 162, 182, 0.14)');
+    grad.addColorStop(1, 'rgba(115, 130, 148, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
+  return canvas;
+}
+
+function createFlameWispCanvas(): HTMLCanvasElement {
+  const w = 128;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const lobes = [
+    { x: w * 0.5, y: h * 0.72, rx: w * 0.34, ry: h * 0.25, a: 0.95 },
+    { x: w * 0.5, y: h * 0.52, rx: w * 0.26, ry: h * 0.32, a: 0.85 },
+    { x: w * 0.48, y: h * 0.32, rx: w * 0.16, ry: h * 0.26, a: 0.65 },
+    { x: w * 0.52, y: h * 0.18, rx: w * 0.08, ry: h * 0.16, a: 0.45 },
+  ];
+
+  for (const lobe of lobes) {
+    ctx.save();
+    ctx.translate(lobe.x, lobe.y);
+    ctx.scale(1, lobe.ry / lobe.rx);
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, lobe.rx);
+    grad.addColorStop(0, `rgba(255, 255, 255, ${lobe.a})`);
+    grad.addColorStop(0.55, `rgba(255, 255, 255, ${lobe.a * 0.45})`);
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, lobe.rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  return canvas;
+}
+
+function createTorchHaloCanvas(): HTMLCanvasElement {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+  grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.42)');
+  grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.12)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
   return canvas;
 }
 
@@ -339,6 +389,12 @@ export function createArenaTextures(maxAnisotropy: number): TileTextureSet {
   const mistTexture = new THREE.CanvasTexture(createMistCanvas());
   mistTexture.colorSpace = THREE.SRGBColorSpace;
 
+  const flameWispTexture = new THREE.CanvasTexture(createFlameWispCanvas());
+  flameWispTexture.colorSpace = THREE.SRGBColorSpace;
+
+  const torchHaloTexture = new THREE.CanvasTexture(createTorchHaloCanvas());
+  torchHaloTexture.colorSpace = THREE.SRGBColorSpace;
+
   return {
     lightMap,
     darkMap,
@@ -350,5 +406,7 @@ export function createArenaTextures(maxAnisotropy: number): TileTextureSet {
     wallBump,
     contactShadow,
     mistTexture,
+    flameWispTexture,
+    torchHaloTexture,
   };
 }
