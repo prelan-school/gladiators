@@ -1,0 +1,6 @@
+{
+  "name": "Ferrum & Fog — Gladiator Arena Chess",
+  "description": "A tactile 3D gladiator arena chess game in Three.js with walking warriors, weapon capture strikes, stone tiles, and atmospheric fog.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
